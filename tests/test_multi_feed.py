@@ -5,11 +5,13 @@ Rulare:
 """
 
 import importlib.util
+import io
 import json
 import os
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -55,6 +57,24 @@ def write(tmpdir, name, content):
     with open(path, "w", encoding="utf-8") as fh:
         fh.write(content)
     return path
+
+
+def make_report(per_feed):
+    return {
+        "counts": {"read": 0, "accepted": 0, "exact_duplicates": 0,
+                   "conflicts": 0, "stale_offers": 0, "total_publishable": 0},
+        "feeds": {"active": [], "imported_ok": [], "failed": [], "stale": []},
+        "per_feed": per_feed,
+        "duration_seconds": 0.0,
+    }
+
+
+def summary_text(report, passed=False):
+    buf = io.StringIO()
+    with redirect_stdout(buf):
+        mf._print_summary(report, passed)
+    return buf.getvalue()
+
 
 class MultiFeedTest(unittest.TestCase):
 
@@ -212,6 +232,54 @@ class MultiFeedTest(unittest.TestCase):
             with mock.patch.dict(os.environ, {"MISSING_SECRET": ""}):
                 rc = mf.main(["--config", cfg_path, "--output", out])
             self.assertEqual(rc, 1)
+
+
+    def test_summary_shows_http_403(self):
+        report = make_report([{"id": "answear", "status": "failed",
+                               "error": "descarcare esuata (HTTP 403)"}])
+        out = summary_text(report, False)
+        self.assertIn("Detalii esec", out)
+        self.assertIn("answear", out)
+        self.assertIn("HTTP 403", out)
+
+    def test_summary_shows_missing_env(self):
+        report = make_report([{"id": "aqualine", "status": "failed",
+                               "error": "variabila de mediu lipsa: AQUALINE_FEED_URL"}])
+        out = summary_text(report, False)
+        self.assertIn("Detalii esec", out)
+        self.assertIn("aqualine", out)
+        self.assertIn("variabila de mediu lipsa", out)
+
+    def test_summary_shows_network_error(self):
+        report = make_report([{"id": "librariadelfin", "status": "failed",
+                               "error": "descarcare esuata (eroare de retea)"}])
+        out = summary_text(report, False)
+        self.assertIn("Detalii esec", out)
+        self.assertIn("eroare de retea", out)
+
+    def test_summary_feed_without_message(self):
+        report = make_report([{"id": "x", "status": "failed", "error": None}])
+        out = summary_text(report, False)
+        self.assertIn("Detalii esec", out)
+        self.assertIn("necunoscut", out)
+
+    def test_summary_no_secret_leak(self):
+        PRIVATE_URL = "https://privat.example.com/feed.xml"
+        TOKEN = "SUPER-SECRET-TOKEN-123"
+        with tempfile.TemporaryDirectory() as d:
+            config = {"feeds": [
+                {"id": "f", "merchant": "m.example", "format": "xml",
+                 "source": "env://FEED_URL", "enabled": True, "required": False},
+            ]}
+            with mock.patch.object(mf.fi, "import_feed",
+                                   side_effect=mf.fi.FeedImportError("descarcare esuata (HTTP 403)")):
+                catalog, report, passed = mf.run(
+                    config, os.path.join(d, "c.json"),
+                    env={"FEED_URL": PRIVATE_URL + "?token=" + TOKEN})
+            out = summary_text(report, passed)
+            self.assertNotIn(PRIVATE_URL, out)
+            self.assertNotIn(TOKEN, out)
+            self.assertIn("HTTP 403", out)
 
 
 if __name__ == "__main__":

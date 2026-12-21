@@ -347,6 +347,11 @@ def _print_summary(report, passed):
     print("Publicabile:       %d" % c["total_publishable"])
     print("Durata:            %.3fs" % report["duration_seconds"])
     print("Validare:          %s" % ("OK" if passed else "ESUATA"))
+    failed = [pf for pf in report.get("per_feed", []) if pf.get("status") == "failed"]
+    if failed:
+        print("Detalii esec:")
+        for pf in failed:
+            print("  - %s: %s" % (pf.get("id", "?"), pf.get("error") or "necunoscut"))
 
 
 def main(argv=None) -> int:

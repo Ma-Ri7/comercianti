@@ -1,0 +1,33 @@
+{
+  "validation": {
+    "min_total_offers": 1,
+    "min_offers_per_feed": 1,
+    "min_accept_ratio": 0.5
+  },
+  "feeds": [
+    {
+      "id": "answear",
+      "merchant": "answear.ro",
+      "format": "xml",
+      "source": "env://ANSWEAR_FEED_URL",
+      "enabled": true,
+      "required": true
+    },
+    {
+      "id": "aqualine",
+      "merchant": "aqualine.ro",
+      "format": "csv",
+      "source": "env://AQUALINE_FEED_URL",
+      "enabled": true,
+      "required": true
+    },
+    {
+      "id": "librariadelfin",
+      "merchant": "librariadelfin.ro",
+      "format": "csv",
+      "source": "env://LIBRARIADELFIN_FEED_URL",
+      "enabled": true,
+      "required": true
+    }
+  ]
+}

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<items>
+  <item>
+    <title>Produs Test Alfa</title>
+    <aff_code>https://event.2performant.com/events/click?adid=111111&amp;unique=aaaaaaaaaaaaaaaa</aff_code>
+    <price>129.90</price>
+    <campaign_name>Magazin Test Alfa</campaign_name>
+    <image_urls>https://img.example.com/alfa.jpg</image_urls>
+    <description>&lt;p&gt;Descriere produs Alfa&lt;/p&gt;</description>
+  </item>
+  <item>
+    <title>Produs Test Beta</title>
+    <aff_code>https://event.2performant.com/events/click?adid=222222&amp;unique=bbbbbbbbbbbbbbbb</aff_code>
+    <price>49.50</price>
+    <campaign_name>Magazin Test Beta</campaign_name>
+    <image_urls>https://img.example.com/beta-1.jpg https://img.example.com/beta-2.jpg</image_urls>
+    <description>Descriere simpla, fara HTML.</description>
+  </item>
+  <item>
+    <title>Produs Test Gamma</title>
+    <aff_code>https://event.2performant.com/events/click?adid=333333&amp;unique=cccccccccccccccc</aff_code>
+    <price>0</price>
+    <campaign_name>Magazin Test Gamma</campaign_name>
+    <image_urls>http://img.example.com/gamma.jpg</image_urls>
+    <description>Pret zero si imagine fara HTTPS - trebuie respins.</description>
+  </item>
+</items>

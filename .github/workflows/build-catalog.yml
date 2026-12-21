@@ -1,0 +1,58 @@
+name: build-catalog
+
+on:
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      ANSWear_FEED_URL: ${{ secrets.ANSWEAR_FEED_URL }}
+      AQUALINE_FEED_URL: ${{ secrets.AQUALINE_FEED_URL }}
+      LIBRARIADELFIN_FEED_URL: ${{ secrets.LIBRARIADELFIN_FEED_URL }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Run unit tests
+        run: python3 -m unittest discover -s tests -v
+
+      - name: Generate multi-feed catalog
+        run: |
+          python3 scripts/multi_feed.py \
+            --config scripts/feeds_config.json \
+            --output tmp/multi_feed/catalog.json
+
+      - name: Generate search index
+        run: |
+          python3 scripts/build_search_index.py \
+            --catalog tmp/multi_feed/catalog.json \
+            --output data/search-index.json
+
+      - name: Validate build
+        run: |
+          python3 scripts/validate_build.py \
+            --catalog tmp/multi_feed/catalog.json \
+            --catalog-report tmp/multi_feed/report.json \
+            --index data/search-index.json \
+            --index-report data/search-index.report.json
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: catalog-build
+          retention-days: 7
+          path: |
+            data/search-index.json
+            data/search-index.report.json
+            tmp/multi_feed/report.json
+            tmp/multi_feed/reports/

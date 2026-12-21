@@ -16,7 +16,7 @@
     {
       "id": "aqualine",
       "merchant": "aqualine.ro",
-      "format": "csv",
+      "format": "xml",
       "source": "env://AQUALINE_FEED_URL",
       "enabled": true,
       "required": true

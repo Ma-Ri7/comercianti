@@ -364,5 +364,51 @@ class MultiFeedTest(unittest.TestCase):
             self.assertEqual(catalog["offers"][0]["source_format"], "xml")
 
 
+    def test_aqualine_xml_config_parses_six_fields_and_formats(self):
+        with tempfile.TemporaryDirectory() as d:
+            aqua = ("<item><title>Produs Aqualine</title>"
+                    "<aff_code>{aff}</aff_code>"
+                    "<price>123.45</price>"
+                    "<campaign_name>aqualine.ro</campaign_name>"
+                    "<image_urls>https://img.example.com/aqua.jpg</image_urls>"
+                    "<description>Descriere Aqualine</description></item>").format(aff=AFF_1)
+            answ = xml_item("Produs Answear", "19.90", merchant="answear.ro")
+            libd = xml_item("Produs LibDel", "9.90", merchant="librariadelfin.ro")
+            aqua_path = write(d, "aqualine.xml", xml_body(aqua))
+            answ_path = write(d, "answear.xml", xml_body(answ))
+            libd_path = write(d, "librariadelfin.xml", xml_body(libd))
+
+            cfg_path = os.path.join(REPO_ROOT, "scripts", "feeds_config.json")
+            with open(cfg_path, encoding="utf-8") as fh:
+                config = json.load(fh)
+
+            formats = {f["id"]: f.get("format") for f in config["feeds"]}
+            self.assertEqual(formats["answear"], "xml")
+            self.assertEqual(formats["aqualine"], "xml")
+            self.assertIsNone(formats["librariadelfin"])
+
+            env = {
+                "ANSWEAR_FEED_URL": answ_path,
+                "AQUALINE_FEED_URL": aqua_path,
+                "LIBRARIADELFIN_FEED_URL": libd_path,
+            }
+            catalog, report, passed = mf.run(config, os.path.join(d, "catalog.json"), env=env)
+            self.assertTrue(passed)
+            self.assertEqual(len(report["feeds"]["imported_ok"]), 3)
+
+            by_source = {o["source_id"]: o for o in catalog["offers"]}
+            aqua = by_source["aqualine"]
+            self.assertEqual(aqua["source_format"], "xml")
+            self.assertEqual(aqua["title"], "Produs Aqualine")
+            self.assertEqual(aqua["price"], "123.45")
+            self.assertEqual(aqua["affiliate_url"], AFF_1.replace("&amp;", "&"))
+            self.assertEqual(aqua["merchant"], "aqualine.ro")
+            self.assertEqual(aqua["image_url"], "https://img.example.com/aqua.jpg")
+            self.assertEqual(aqua["images"], ["https://img.example.com/aqua.jpg"])
+            self.assertEqual(aqua["description"], "Descriere Aqualine")
+            self.assertEqual(by_source["answear"]["source_format"], "xml")
+            self.assertEqual(by_source["librariadelfin"]["source_format"], "xml")
+
+
 if __name__ == "__main__":
     unittest.main()

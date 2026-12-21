@@ -24,7 +24,6 @@
     {
       "id": "librariadelfin",
       "merchant": "librariadelfin.ro",
-      "format": "csv",
       "source": "env://LIBRARIADELFIN_FEED_URL",
       "enabled": true,
       "required": true

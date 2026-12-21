@@ -327,5 +327,42 @@ class MultiFeedTest(unittest.TestCase):
             self.assertIn("prag per feed neatins", out)
 
 
+    def test_feed_auto_detect_csv(self):
+        with tempfile.TemporaryDirectory() as d:
+            c = write(d, "a.csv", csv_body(csv_row("X1", "10.00")))
+            config = {"feeds": [{"id": "f", "merchant": "m.example",
+                                 "source": "env://F_URL", "enabled": True, "required": False}]}
+            catalog, report, passed = mf.run(config, os.path.join(d, "c.json"), env={"F_URL": c})
+            self.assertTrue(passed)
+            self.assertEqual(catalog["offers"][0]["source_format"], "csv")
+
+    def test_feed_auto_detect_xml(self):
+        with tempfile.TemporaryDirectory() as d:
+            x = write(d, "a.xml", xml_body(xml_item("X1", "10.00")))
+            config = {"feeds": [{"id": "f", "merchant": "m.example",
+                                 "source": "env://F_URL", "enabled": True, "required": False}]}
+            catalog, report, passed = mf.run(config, os.path.join(d, "c.json"), env={"F_URL": x})
+            self.assertTrue(passed)
+            self.assertEqual(catalog["offers"][0]["source_format"], "xml")
+
+    def test_feed_format_null_auto_detects(self):
+        with tempfile.TemporaryDirectory() as d:
+            x = write(d, "a.xml", xml_body(xml_item("X1", "10.00")))
+            config = {"feeds": [{"id": "f", "merchant": "m.example", "format": None,
+                                 "source": "env://F_URL", "enabled": True, "required": False}]}
+            catalog, report, passed = mf.run(config, os.path.join(d, "c.json"), env={"F_URL": x})
+            self.assertTrue(passed)
+            self.assertEqual(catalog["offers"][0]["source_format"], "xml")
+
+    def test_feed_explicit_format_preserved(self):
+        with tempfile.TemporaryDirectory() as d:
+            x = write(d, "a.xml", xml_body(xml_item("X1", "10.00")))
+            config = {"feeds": [{"id": "f", "merchant": "m.example", "format": "xml",
+                                 "source": "env://F_URL", "enabled": True, "required": False}]}
+            catalog, report, passed = mf.run(config, os.path.join(d, "c.json"), env={"F_URL": x})
+            self.assertTrue(passed)
+            self.assertEqual(catalog["offers"][0]["source_format"], "xml")
+
+
 if __name__ == "__main__":
     unittest.main()

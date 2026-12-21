@@ -317,5 +317,11 @@ class ModelTest(unittest.TestCase):
         self.assertEqual(offers[0].offer_id != offers[1].offer_id, True)
 
 
+    def test_detect_format(self):
+        self.assertEqual(fi._detect_format(io.BytesIO(b"<items></items>")), "xml")
+        self.assertEqual(fi._detect_format(io.BytesIO(b"title,aff_code\na,b")), "csv")
+        self.assertEqual(fi._detect_format(io.BytesIO(b"\xef\xbb\xbf<items>")), "xml")
+
+
 if __name__ == "__main__":
     unittest.main()

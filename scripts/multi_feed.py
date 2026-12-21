@@ -43,6 +43,29 @@ def _safe_error(err: Exception) -> str:
     return err.__class__.__name__
 
 
+# Codurile de respingere afisate in raport (limitate la acestea).
+KNOWN_REJECTION_REASONS = {
+    "invalid_affiliate_url",
+    "invalid_price",
+    "invalid_image_url",
+    "missing_title",
+    "invalid_row",
+}
+
+
+def _known_rejection_reasons(raw_reasons):
+    if not isinstance(raw_reasons, dict):
+        return {}
+    return {code: int(count) for code, count in raw_reasons.items()
+            if code in KNOWN_REJECTION_REASONS}
+
+
+def _format_reasons(reasons):
+    if not reasons:
+        return ""
+    return ", ".join("%s x%d" % (code, count) for code, count in sorted(reasons.items()))
+
+
 def load_config(path: str) -> Dict:
     with open(path, encoding="utf-8") as fh:
         return json.load(fh)
@@ -274,6 +297,8 @@ def run(config, output_catalog_path, env=None, previous_catalog=None):
             feed_result["accepted"] = accepted
             feed_result["duplicates_detected"] = dup
             feed_result["accept_ratio"] = round(ratio, 4)
+            feed_result["rejection_reasons"] = _known_rejection_reasons(
+                sub_report.get("rejection_reasons", {}))
 
             if accepted < min_per_feed or ratio < min_accept:
                 raise fi.FeedImportError(
@@ -352,6 +377,9 @@ def _print_summary(report, passed):
         print("Detalii esec:")
         for pf in failed:
             print("  - %s: %s" % (pf.get("id", "?"), pf.get("error") or "necunoscut"))
+            reasons = _format_reasons(pf.get("rejection_reasons"))
+            if reasons:
+                print("    motive: %s" % reasons)
 
 
 def main(argv=None) -> int:

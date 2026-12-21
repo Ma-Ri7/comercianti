@@ -425,6 +425,8 @@ def import_feed(source, timeout=DEFAULT_TIMEOUT, fmt=None):
         offers = _consume(rows, report, imported_at, resolved_fmt)
     except ET.ParseError as exc:
         raise FeedImportError("XML invalid sau malformat") from exc
+    except csv.Error as exc:
+        raise FeedImportError("eroare la parsarea CSV") from exc
     except (URLError, OSError) as exc:
         raise FeedImportError("eroare la citirea sursei feedului") from exc
     finally:

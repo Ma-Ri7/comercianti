@@ -282,5 +282,50 @@ class MultiFeedTest(unittest.TestCase):
             self.assertIn("HTTP 403", out)
 
 
+    def test_rejection_reasons_preserved(self):
+        with tempfile.TemporaryDirectory() as d:
+            body = xml_body(
+                xml_item("X1", "10.00", aff="https://example.com/bad1"),
+                xml_item("X2", "20.00", aff="https://example.com/bad2"),
+            )
+            x = write(d, "bad.xml", body)
+            config = {"feeds": [{"id": "f", "merchant": "m.example", "format": "xml",
+                                 "source": "env://F_URL", "enabled": True, "required": False}]}
+            catalog, report, passed = mf.run(config, os.path.join(d, "c.json"), env={"F_URL": x})
+            pf = report["per_feed"][0]
+            self.assertEqual(pf["status"], "failed")
+            self.assertEqual(pf["rejection_reasons"], {"invalid_affiliate_url": 2})
+
+    def test_summary_aggregated_reasons_no_leak(self):
+        TOKEN = "SUPERSECRET"
+        with tempfile.TemporaryDirectory() as d:
+            body = xml_body(
+                xml_item("X1", "10.00", aff="https://example.com/bad?t=" + TOKEN),
+                xml_item("X2", "20.00", aff="https://example.com/other?t=" + TOKEN),
+            )
+            x = write(d, "bad.xml", body)
+            config = {"feeds": [{"id": "f", "merchant": "m.example", "format": "xml",
+                                 "source": "env://F_URL", "enabled": True, "required": False}]}
+            catalog, report, passed = mf.run(config, os.path.join(d, "c.json"), env={"F_URL": x})
+            out = summary_text(report, passed)
+            self.assertIn("invalid_affiliate_url x2", out)
+            self.assertNotIn(TOKEN, out)
+            self.assertNotIn("example.com", out)
+
+    def test_summary_hides_unknown_reasons(self):
+        with tempfile.TemporaryDirectory() as d:
+            bad = ("<item><title>NoPrice</title><aff_code>{aff}</aff_code>"
+                   "<campaign_name>m.example</campaign_name>"
+                   "<image_urls>https://img.example.com/x.jpg</image_urls>"
+                   "<description>d</description></item>").format(aff=AFF_1)
+            x = write(d, "bad.xml", xml_body(bad))
+            config = {"feeds": [{"id": "f", "merchant": "m.example", "format": "xml",
+                                 "source": "env://F_URL", "enabled": True, "required": False}]}
+            catalog, report, passed = mf.run(config, os.path.join(d, "c.json"), env={"F_URL": x})
+            out = summary_text(report, passed)
+            self.assertNotIn("missing_price", out)
+            self.assertIn("prag per feed neatins", out)
+
+
 if __name__ == "__main__":
     unittest.main()

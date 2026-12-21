@@ -251,6 +251,16 @@ class CsvImportTest(unittest.TestCase):
         self.assertEqual(report["offers_rejected"], 1)
 
 
+    def test_csv_error_wrapped(self):
+        # Un camp mai mare decat limita csv (128 KB) declanseaza csv.Error.
+        big = "x" * (200 * 1024)
+        csv_big = ('title,aff_code,price,campaign_name,image_urls,description\n'
+                   '"a","b","1","c","d","' + big + '"\n')
+        with self.assertRaises(fi.FeedImportError) as ctx:
+            fi.import_feed(io.BytesIO(csv_big.encode("utf-8")))
+        self.assertIn("parsarea CSV", str(ctx.exception))
+
+
 class ModelTest(unittest.TestCase):
 
     def test_price_serialization_exact(self):

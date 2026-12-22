@@ -1,7 +1,13 @@
 # Artefacte locale generate (nu se publica in Git)
 /tmp/
-/data/
+
+# Indexul de cautare e singurul fisier livrat public din data/
+/data/*
+!/data/search-index.json
 
 # Cache Python
 __pycache__/
 *.py[cod]
+
+# macOS
+.DS_Store

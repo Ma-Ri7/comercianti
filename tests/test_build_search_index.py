@@ -57,12 +57,16 @@ class BuildSearchIndexTest(unittest.TestCase):
             self.assertEqual(report["accepted"], 2)
             self.assertEqual(report["rejected"], 0)
             self.assertEqual(index[0]["title"], "Bluza Test")
-            self.assertEqual(index[0]["title_norm"], "bluza test")
             self.assertEqual(index[0]["price"], "99.90")
             self.assertAlmostEqual(index[0]["price_num"], 99.90)
             self.assertIsNone(index[0]["currency"])
             self.assertNotIn("description", index[0])
             self.assertNotIn("fingerprint", index[0])
+            # schema compacta: title_norm si merchant_slug nu mai sunt publicate
+            self.assertNotIn("title_norm", index[0])
+            self.assertNotIn("merchant_slug", index[0])
+            # cheile corespund exact listei INDEX_FIELDS
+            self.assertEqual(set(index[0].keys()), set(b.INDEX_FIELDS))
 
     def test_catalog_missing(self):
         with tempfile.TemporaryDirectory() as d:

@@ -37,8 +37,8 @@ DEFAULT_OUTPUT = os.path.join(_REPO_ROOT, "data", "search-index.json")
 DEFAULT_REPORT = os.path.join(_REPO_ROOT, "data", "search-index.report.json")
 
 INDEX_FIELDS = (
-    "record_id", "title", "title_norm", "price", "price_num", "currency",
-    "merchant", "merchant_slug", "image_url", "affiliate_url", "stale",
+    "record_id", "title", "price", "price_num", "currency",
+    "merchant", "image_url", "affiliate_url", "stale",
 )
 
 
@@ -153,12 +153,10 @@ def build_index(catalog_path: str) -> Tuple[List[Dict], Dict]:
         index.append({
             "record_id": record_id,
             "title": title_text,
-            "title_norm": title_norm,
             "price": price,
             "price_num": price_num,
             "currency": offer.get("currency"),
             "merchant": offer.get("merchant"),
-            "merchant_slug": offer.get("merchant_slug"),
             "image_url": image_url,
             "affiliate_url": affiliate_url,
             "stale": bool(offer.get("stale", False)),

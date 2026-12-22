@@ -35,6 +35,17 @@
   }
   function tokenize(s) { return normalize(s).split(/\s+/).filter(Boolean); }
 
+  function normalizeTitle(s) {
+    var t = (s == null) ? "" : String(s);
+    t = t.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    // Python re "\s" (Unicode White_Space) — excludes U+FEFF, unlike JS "\s".
+    t = t.replace(/[\f\n\r\t\v\u0020\u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+/g, " ");
+    return t.replace(/^ +| +$/g, "");
+  }
+  function slugify(value) {
+    return (value || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  }
+
   function httpsUrl(url) {
     try {
       var u = new URL(url, window.location.href);
@@ -244,6 +255,10 @@ function render() {
       .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
       .then(function (data) {
         index = Array.isArray(data) ? data : [];
+        index.forEach(function (o) {
+          o.title_norm = normalizeTitle(o.title);
+          o.merchant_slug = slugify(o.merchant);
+        });
         populateMerchants();
         loadingEl.style.display = "none";
         render();

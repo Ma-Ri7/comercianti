@@ -20,8 +20,11 @@ import io
 import json
 import os
 import re
+import socket
+import ssl
 import sys
 import tempfile
+import time
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
@@ -378,17 +381,54 @@ def _seekable(fileobj) -> bool:
         return False
 
 
+DOWNLOAD_RETRIES = 3
+DOWNLOAD_BACKOFF = (2.0, 5.0)
+
+
+def _classify_download_error(exc):
+    """Clasifica o eroare de descarcare. Returneaza (eticheta, retryable).
+
+    Nu include URL-uri, parametri de query sau alte date sensibile.
+    """
+    if isinstance(exc, HTTPError):
+        code = exc.code
+        retryable = code in (408, 429) or 500 <= code <= 599
+        return ("HTTP %s" % code, retryable)
+    reason = exc.reason if isinstance(exc, URLError) else exc
+    if isinstance(reason, (socket.timeout, TimeoutError)):
+        return ("timeout", True)
+    if isinstance(reason, socket.gaierror):
+        return ("dns", True)
+    if isinstance(reason, ssl.SSLError):
+        return ("tls", False)
+    if isinstance(reason, ConnectionError):
+        return ("eroare de conexiune", True)
+    if isinstance(reason, OSError):
+        return ("alta eroare de retea", False)
+    return ("eroare de retea", False)
+
+
 def _open_source(source: str, timeout: float):
     parsed = urlparse(source)
     if parsed.scheme in ("http", "https"):
         request = Request(source, headers={"User-Agent": "comercianti-feed-importer/0.1"})
-        try:
-            response = urlopen(request, timeout=timeout)
-        except HTTPError as exc:
-            raise FeedImportError("descarcare esuata (HTTP %s)" % exc.code) from exc
-        except (URLError, OSError) as exc:
-            raise FeedImportError("descarcare esuata (eroare de retea)") from exc
-        return response, response.close
+        label = "eroare de retea"
+        last_exc = None
+        for attempt in range(1, DOWNLOAD_RETRIES + 1):
+            try:
+                response = urlopen(request, timeout=timeout)
+                return response, response.close
+            except HTTPError as exc:
+                last_exc = exc
+                label, retryable = _classify_download_error(exc)
+            except (URLError, OSError) as exc:
+                last_exc = exc
+                label, retryable = _classify_download_error(exc)
+            if not retryable or attempt >= DOWNLOAD_RETRIES:
+                break
+            delay = DOWNLOAD_BACKOFF[attempt - 1] if attempt - 1 < len(DOWNLOAD_BACKOFF) else DOWNLOAD_BACKOFF[-1]
+            time.sleep(delay)
+        raise FeedImportError("descarcare esuata (%s)" % label) from last_exc
     try:
         fh = open(source, "rb")
     except OSError as exc:

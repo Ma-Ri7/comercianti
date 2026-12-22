@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="ro">
+
+<head>
+    <meta charset="utf-8">
+    <title>Căutare Produse | Comercianți.com</title>
+    <meta content="width=device-width, initial-scale=1.0" name="viewport">
+    <meta content="Căutare și filtrare a produselor din magazinele partenere. Compară prețurile și descoperă produsele disponibile." name="description">
+
+    <!-- Google Web Fonts (coerenta cu site-ul) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;500&family=Roboto:wght@500;700;900&display=swap" rel="stylesheet">
+
+    <!-- Stiluri existente (nereutilizate prin modificare) + pagina de cautare -->
+    <link href="css/bootstrap.min.css" rel="stylesheet">
+    <link href="css/style.css" rel="stylesheet">
+    <link href="css/search.css" rel="stylesheet">
+</head>
+
+<body>
+    <header class="search-header">
+        <div class="container">
+            <h1 class="search-title">Căutare produse</h1>
+            <p class="search-subtitle">Produse de la magazinele partenere: comparează și alege.</p>
+        </div>
+    </header>
+
+    <main class="container search-main">
+        <!-- Controale -->
+        <div class="search-controls">
+            <div class="search-box">
+                <input type="search" id="search-input" placeholder="Caută un produs…" autocomplete="off" aria-label="Caută produse">
+            </div>
+
+            <div class="filters">
+                <div class="filter-group">
+                    <label for="merchant-filter">Magazin</label>
+                    <select id="merchant-filter">
+                        <option value="">Toate magazinele</option>
+                    </select>
+                </div>
+
+                <div class="filter-group">
+                    <label for="price-min">Preț minim</label>
+                    <input type="number" id="price-min" min="0" step="0.01" placeholder="min" disabled>
+                </div>
+
+                <div class="filter-group">
+                    <label for="price-max">Preț maxim</label>
+                    <input type="number" id="price-max" min="0" step="0.01" placeholder="max" disabled>
+                </div>
+
+                <div class="filter-group">
+                    <label for="sort-select">Sortare</label>
+                    <select id="sort-select">
+                        <option value="relevance">Relevanță</option>
+                        <option value="price_asc">Preț crescător</option>
+                        <option value="price_desc">Preț descrescător</option>
+                    </select>
+                </div>
+            </div>
+
+            <p class="note">
+                Prețurile sunt afișate fără simbol monetar: moneda nu este confirmată de feeduri.
+                Sortarea și filtrarea după preț sunt disponibile doar după selectarea unui singur magazin.
+            </p>
+        </div>
+
+        <div id="results-count" class="results-count"></div>
+
+        <!-- Stari -->
+        <div id="loading-state" class="state-box" aria-live="polite">Se încarcă produsele…</div>
+        <div id="error-state" class="state-box state-error" style="display:none" aria-live="polite"></div>
+        <div id="empty-state" class="state-box" style="display:none">Niciun rezultat pentru căutarea curentă.</div>
+
+        <!-- Rezultate -->
+        <div id="results" class="results-grid"></div>
+
+        <!-- Paginare -->
+        <nav id="pagination" class="pagination" aria-label="Paginare"></nav>
+    </main>
+
+    <footer class="search-footer">
+        <div class="container">
+            <p>Prețurile și ofertele provin din feedurile magazinelor partenere și pot varia. Linkurile „Vezi oferta” sunt linkuri afiliate.</p>
+        </div>
+    </footer>
+
+    <script src="js/search.js"></script>
+</body>
+
+</html>

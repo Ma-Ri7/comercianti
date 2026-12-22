@@ -1,0 +1,7 @@
+# Artefacte locale generate (nu se publica in Git)
+/tmp/
+/data/
+
+# Cache Python
+__pycache__/
+*.py[cod]

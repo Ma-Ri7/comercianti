@@ -1,0 +1,4 @@
+title,aff_code,price,campaign_name,image_urls,description
+"Produs CSV Unu","https://event.2performant.com/events/click?adid=444444&unique=dddddddddddddddd","123.45","magazin-csv.example","https://img.example.com/uno.jpg","Descriere CSV unu, cu virgula."
+"Produs CSV Doi","https://event.2performant.com/events/click?adid=555555&unique=eeeeeeeeeeeeeeee","9.99","magazin-csv.example","https://img.example.com/doi.jpg","Descriere ""citata"" si, virgula."
+"Produs CSV Trei","https://example.com/redirect","0","magazin-csv.example","http://img.example.com/trei.jpg","Pret zero, link invalid, imagine fara HTTPS."

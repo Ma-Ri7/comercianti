@@ -5,7 +5,11 @@ on:
   workflow_dispatch: {}
 
 permissions:
-  contents: read
+  contents: write
+
+concurrency:
+  group: build-catalog
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -46,6 +50,99 @@ jobs:
             --catalog-report tmp/multi_feed/report.json \
             --index data/search-index.json \
             --index-report data/search-index.report.json
+
+      - name: Salvează indexul anterior
+        run: |
+          set -euo pipefail
+          mkdir -p tmp/publish
+          git fetch origin +refs/heads/main:refs/remotes/origin/main
+          if git cat-file -e origin/main:data/search-index.json 2>/dev/null; then
+            git show origin/main:data/search-index.json > tmp/publish_index_previous.json
+          fi
+
+      - name: Validează indexul cu publish_index.py
+        run: |
+          python3 scripts/publish_index.py \
+            --index data/search-index.json \
+            --index-report data/search-index.report.json \
+            --catalog-report tmp/multi_feed/report.json \
+            $(if [ -f tmp/publish_index_previous.json ]; then echo "--previous tmp/publish_index_previous.json"; fi)
+
+      - name: Publish verified index to main
+        if: github.ref == 'refs/heads/main'
+        run: |
+          set -euo pipefail
+          # Configurare identitate GitHub Actions
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          # Verificare defensivă: publicare numai pe main
+          [ "$GITHUB_REF" = "refs/heads/main" ] || {
+            echo "Refuz publicare: workflow-ul nu rulează pe main."
+            exit 1
+          }
+
+          # Salvează indexul nou generat într-un fișier temporar
+          cp data/search-index.json tmp/publish_index_new.json
+
+          # Publicare cu maximum 3 încercări
+          ATTEMPT=0
+          MAX_ATTEMPTS=3
+          PUBLISHED=0
+
+          while [ $ATTEMPT -lt $MAX_ATTEMPTS ]; do
+            ATTEMPT=$((ATTEMPT + 1))
+            echo "Încercarea publicării $ATTEMPT/$MAX_ATTEMPTS"
+
+            # Sincronizează cu origin/main
+            git fetch origin +refs/heads/main:refs/remotes/origin/main
+            git checkout -f origin/main
+
+            # Restaurează indexul nou generat
+            cp tmp/publish_index_new.json data/search-index.json
+
+            # Calculează SHA-256 al indexului nou
+            NEW_SHA=$(sha256sum data/search-index.json | cut -d' ' -f1)
+
+            # Calculează SHA-256 al indexului de pe origin/main
+            OLD_SHA=""
+            if git cat-file -e origin/main:data/search-index.json 2>/dev/null; then
+              OLD_SHA=$(git show origin/main:data/search-index.json | sha256sum | cut -d' ' -f1)
+            fi
+
+            # Compară SHA-256
+            if [ "$NEW_SHA" = "$OLD_SHA" ]; then
+              echo "Index neschimbat - nu este necesară publicare."
+              PUBLISHED=1
+              break
+            fi
+
+            # Adaugă exclusiv data/search-index.json și creează commit
+            git add data/search-index.json
+            git commit --only -m "publish: update compact product search index" -- data/search-index.json
+
+            # Încearcă push
+            PUSH_OUTPUT=$(git push origin HEAD:main 2>&1) && PUSH_OK=1 || PUSH_OK=0
+            if [ "$PUSH_OK" -eq 1 ]; then
+              echo "Publicare reușită."
+              PUBLISHED=1
+              break
+            else
+              echo "$PUSH_OUTPUT"
+              # Reîncearcă numai dacă este refuz din cauza avansării branch-ului (non-fast-forward)
+              if echo "$PUSH_OUTPUT" | grep -qiE "non-fast-forward"; then
+                echo "Push respins din cauza avansării branch-ului - reîncearcă ciclul."
+                continue
+              fi
+              echo "Push respins din cauza unei alte erori - oprire." >&2
+              exit 1
+            fi
+          done
+
+          if [ $PUBLISHED -ne 1 ]; then
+            echo "Eroare: publicarea a eșuat după $MAX_ATTEMPTS încercări." >&2
+            exit 1
+          fi
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4

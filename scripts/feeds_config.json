@@ -20,13 +20,6 @@
       "source": "env://AQUALINE_FEED_URL",
       "enabled": true,
       "required": true
-    },
-    {
-      "id": "librariadelfin",
-      "merchant": "librariadelfin.ro",
-      "source": "env://LIBRARIADELFIN_FEED_URL",
-      "enabled": true,
-      "required": true
     }
   ]
 }

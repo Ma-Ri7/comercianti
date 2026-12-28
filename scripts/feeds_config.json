@@ -12,14 +12,6 @@
       "source": "env://ANSWEAR_FEED_URL",
       "enabled": true,
       "required": true
-    },
-    {
-      "id": "aqualine",
-      "merchant": "aqualine.ro",
-      "format": "xml",
-      "source": "env://AQUALINE_FEED_URL",
-      "enabled": true,
-      "required": true
     }
   ]
 }

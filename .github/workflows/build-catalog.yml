@@ -18,7 +18,6 @@ jobs:
     runs-on: ubuntu-latest
     env:
       ANSWEAR_FEED_URL: ${{ secrets.ANSWEAR_FEED_URL }}
-      AQUALINE_FEED_URL: ${{ secrets.AQUALINE_FEED_URL }}
 
     steps:
       - name: Checkout repository

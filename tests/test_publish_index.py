@@ -42,8 +42,8 @@ def make_catalog_report(passed=True, failed_feeds=None):
     return {
         "generated_at": "2026-12-22T00:00:00+00:00",
         "feeds": {
-            "active": ["answear", "aqualine", "librariadelfin"],
-            "imported_ok": ["answear", "aqualine", "librariadelfin"],
+            "active": ["answear"],
+            "imported_ok": ["answear"],
             "failed": failed_feeds or [],
             "stale": [],
         },

@@ -42,8 +42,10 @@ def make_catalog_report(passed=True, failed_feeds=None):
     return {
         "generated_at": "2026-12-22T00:00:00+00:00",
         "feeds": {
-            "active": ["answear"],
-            "imported_ok": ["answear"],
+            "active": ["answear", "zappatos", "inpuff", "shopika", "gorgeaux",
+                       "dyfashion", "zandra", "originals"],
+            "imported_ok": ["answear", "zappatos", "inpuff", "shopika", "gorgeaux",
+                            "dyfashion", "zandra", "originals"],
             "failed": failed_feeds or [],
             "stale": [],
         },

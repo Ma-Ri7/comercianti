@@ -18,6 +18,13 @@ jobs:
     runs-on: ubuntu-latest
     env:
       ANSWEAR_FEED_URL: ${{ secrets.ANSWEAR_FEED_URL }}
+      ZAPPATOS_FEED_URL: ${{ secrets.ZAPPATOS_FEED_URL }}
+      INPUFF_FEED_URL: ${{ secrets.INPUFF_FEED_URL }}
+      SHOPIKA_FEED_URL: ${{ secrets.SHOPIKA_FEED_URL }}
+      GORGEAUX_FEED_URL: ${{ secrets.GORGEAUX_FEED_URL }}
+      DYFASHION_FEED_URL: ${{ secrets.DYFASHION_FEED_URL }}
+      ZANDRA_FEED_URL: ${{ secrets.ZANDRA_FEED_URL }}
+      ORIGINALS_FEED_URL: ${{ secrets.ORIGINALS_FEED_URL }}
 
     steps:
       - name: Checkout repository

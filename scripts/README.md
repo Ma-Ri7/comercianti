@@ -53,11 +53,22 @@ Combina mai multe feeduri intr-un singur catalog si genereaza raportul global.
 
 ```bash
 export ANSWEAR_FEED_URL="<calea-privata-a-feedului>"
+export ZAPPATOS_FEED_URL="<calea-privata-a-feedului>"
+export INPUFF_FEED_URL="<calea-privata-a-feedului>"
+export SHOPIKA_FEED_URL="<calea-privata-a-feedului>"
+export GORGEAUX_FEED_URL="<calea-privata-a-feedului>"
+export DYFASHION_FEED_URL="<calea-privata-a-feedului>"
+export ZANDRA_FEED_URL="<calea-privata-a-feedului>"
+export ORIGINALS_FEED_URL="<calea-privata-a-feedului>"
 
 python3 scripts/multi_feed.py \
   --config scripts/feeds_config.json \
   --output tmp/multi_feed/catalog.json
 ```
+
+`ANSWEAR_FEED_URL` corespunde feedului obligatoriu (`required: true`); celelalte
+7 feeduri sunt optionale (`required: false`) - un feed optional esuat nu
+blocheaza validarea globala.
 
 Iesiri: `catalog.json` (catalog comun), `report.json` (raport global),
 `reports/<feed>.json` (rezultate per feed). Un feed esuat isi pastreaza ofertele

@@ -29,6 +29,17 @@ _spec.loader.exec_module(mf)
 AFF_1 = "https://event.2performant.com/events/click?adid=1&amp;unique=aaaaaaaaaaaaaaaa"
 AFF_CSV = "https://event.2performant.com/events/click?adid=3&unique=cccccccccccccccc"
 
+EXPECTED_FEEDS = {
+    "answear": "answear.ro",
+    "zappatos": "zappatos.ro",
+    "inpuff": "inpuff.ro",
+    "shopika": "shopika.ro",
+    "gorgeaux": "gorgeaux.ro",
+    "dyfashion": "dyfashion.ro",
+    "zandra": "zandra.ro",
+    "originals": "originals.ro",
+}
+
 
 def xml_item(title, price, merchant="magazin-a.example", image="https://img.example.com/a.jpg", aff=AFF_1):
     return ("<item><title>{t}</title><aff_code>{a}</aff_code><price>{p}</price>"
@@ -213,13 +224,79 @@ class MultiFeedTest(unittest.TestCase):
             self.assertEqual(first, second)
 
 
-    def test_all_feeds_required_in_config(self):
+    def _load_real_config(self):
         cfg_path = os.path.join(REPO_ROOT, "scripts", "feeds_config.json")
         with open(cfg_path, encoding="utf-8") as fh:
-            cfg = json.load(fh)
-        self.assertEqual(len(cfg["feeds"]), 1)
+            return json.load(fh)
+
+    def test_feeds_config_expected_structure(self):
+        cfg = self._load_real_config()
+        self.assertEqual(len(cfg["feeds"]), 8)
+        ids = [f["id"] for f in cfg["feeds"]]
+        self.assertEqual(len(ids), len(set(ids)))
+        self.assertEqual(set(ids), set(EXPECTED_FEEDS))
         for feed in cfg["feeds"]:
-            self.assertTrue(feed.get("required"), "feed %s nu este required" % feed["id"])
+            fid = feed["id"]
+            self.assertEqual(feed.get("merchant"), EXPECTED_FEEDS[fid])
+            self.assertEqual(feed.get("format"), "xml")
+            self.assertEqual(feed.get("source"), "env://%s_FEED_URL" % fid.upper())
+            self.assertTrue(feed.get("enabled"), "feed %s nu este enabled" % fid)
+            if fid == "answear":
+                self.assertTrue(feed.get("required"), "feed answear trebuie required")
+            else:
+                self.assertFalse(feed.get("required"), "feed %s trebuie optional" % fid)
+
+    def test_all_eight_feeds_import_with_env_paths(self):
+        cfg = self._load_real_config()
+        with tempfile.TemporaryDirectory() as d:
+            env = {}
+            for fid, merchant in EXPECTED_FEEDS.items():
+                item = xml_item("Produs %s" % fid, "10.00", merchant=merchant,
+                                image="https://img.example.com/%s.jpg" % fid)
+                env["%s_FEED_URL" % fid.upper()] = write(d, "%s.xml" % fid, xml_body(item))
+            catalog, report, passed = mf.run(cfg, os.path.join(d, "catalog.json"), env=env)
+        self.assertTrue(passed)
+        self.assertEqual(len(report["feeds"]["imported_ok"]), 8)
+        self.assertEqual(report["feeds"]["failed"], [])
+        self.assertEqual(catalog["count"], 8)
+        by_source = {o["source_id"]: o for o in catalog["offers"]}
+        self.assertEqual(set(by_source), set(EXPECTED_FEEDS))
+        self.assertEqual({o["merchant"] for o in catalog["offers"]},
+                         set(EXPECTED_FEEDS.values()))
+        for fid, merchant in EXPECTED_FEEDS.items():
+            offer = by_source[fid]
+            self.assertEqual(offer["merchant"], merchant)
+            self.assertEqual(offer["title"], "Produs %s" % fid)
+            self.assertEqual(offer["source_format"], "xml")
+
+    def test_optional_feed_failure_keeps_validation_passing(self):
+        cfg = self._load_real_config()
+        with tempfile.TemporaryDirectory() as d:
+            answ = xml_item("Produs Answear", "19.90", merchant="answear.ro")
+            answ_path = write(d, "answear.xml", xml_body(answ))
+            catalog, report, passed = mf.run(cfg, os.path.join(d, "catalog.json"),
+                                             env={"ANSWEAR_FEED_URL": answ_path})
+        self.assertTrue(passed)
+        self.assertEqual(report["feeds"]["imported_ok"], ["answear"])
+        self.assertEqual(set(report["feeds"]["failed"]),
+                         set(EXPECTED_FEEDS) - {"answear"})
+        self.assertEqual(catalog["count"], 1)
+        self.assertTrue(report["validation"]["checks"]["no_required_failed"])
+
+    def test_answear_required_feed_missing_fails_validation(self):
+        cfg = self._load_real_config()
+        with tempfile.TemporaryDirectory() as d:
+            env = {}
+            for fid, merchant in EXPECTED_FEEDS.items():
+                if fid == "answear":
+                    continue
+                item = xml_item("Produs %s" % fid, "10.00", merchant=merchant,
+                                image="https://img.example.com/%s.jpg" % fid)
+                env["%s_FEED_URL" % fid.upper()] = write(d, "%s.xml" % fid, xml_body(item))
+            catalog, report, passed = mf.run(cfg, os.path.join(d, "catalog.json"), env=env)
+        self.assertFalse(passed)
+        self.assertIn("answear", report["feeds"]["failed"])
+        self.assertFalse(report["validation"]["checks"]["no_required_failed"])
 
     def test_required_feed_missing_exits_nonzero(self):
         with tempfile.TemporaryDirectory() as d:
@@ -379,7 +456,8 @@ class MultiFeedTest(unittest.TestCase):
                 config = json.load(fh)
 
             formats = {f["id"]: f.get("format") for f in config["feeds"]}
-            self.assertEqual(formats, {"answear": "xml"})
+            self.assertEqual(set(formats), set(EXPECTED_FEEDS))
+            self.assertEqual(set(formats.values()), {"xml"})
 
             env = {
                 "ANSWEAR_FEED_URL": answ_path,

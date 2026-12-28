@@ -12,6 +12,62 @@
       "source": "env://ANSWEAR_FEED_URL",
       "enabled": true,
       "required": true
+    },
+    {
+      "id": "zappatos",
+      "merchant": "zappatos.ro",
+      "format": "xml",
+      "source": "env://ZAPPATOS_FEED_URL",
+      "enabled": true,
+      "required": false
+    },
+    {
+      "id": "inpuff",
+      "merchant": "inpuff.ro",
+      "format": "xml",
+      "source": "env://INPUFF_FEED_URL",
+      "enabled": true,
+      "required": false
+    },
+    {
+      "id": "shopika",
+      "merchant": "shopika.ro",
+      "format": "xml",
+      "source": "env://SHOPIKA_FEED_URL",
+      "enabled": true,
+      "required": false
+    },
+    {
+      "id": "gorgeaux",
+      "merchant": "gorgeaux.ro",
+      "format": "xml",
+      "source": "env://GORGEAUX_FEED_URL",
+      "enabled": true,
+      "required": false
+    },
+    {
+      "id": "dyfashion",
+      "merchant": "dyfashion.ro",
+      "format": "xml",
+      "source": "env://DYFASHION_FEED_URL",
+      "enabled": true,
+      "required": false
+    },
+    {
+      "id": "zandra",
+      "merchant": "zandra.ro",
+      "format": "xml",
+      "source": "env://ZANDRA_FEED_URL",
+      "enabled": true,
+      "required": false
+    },
+    {
+      "id": "originals",
+      "merchant": "originals.ro",
+      "format": "xml",
+      "source": "env://ORIGINALS_FEED_URL",
+      "enabled": true,
+      "required": false
     }
   ]
 }

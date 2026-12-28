@@ -217,7 +217,7 @@ class MultiFeedTest(unittest.TestCase):
         cfg_path = os.path.join(REPO_ROOT, "scripts", "feeds_config.json")
         with open(cfg_path, encoding="utf-8") as fh:
             cfg = json.load(fh)
-        self.assertEqual(len(cfg["feeds"]), 3)
+        self.assertEqual(len(cfg["feeds"]), 2)
         for feed in cfg["feeds"]:
             self.assertTrue(feed.get("required"), "feed %s nu este required" % feed["id"])
 
@@ -385,16 +385,14 @@ class MultiFeedTest(unittest.TestCase):
             formats = {f["id"]: f.get("format") for f in config["feeds"]}
             self.assertEqual(formats["answear"], "xml")
             self.assertEqual(formats["aqualine"], "xml")
-            self.assertIsNone(formats["librariadelfin"])
 
             env = {
                 "ANSWEAR_FEED_URL": answ_path,
                 "AQUALINE_FEED_URL": aqua_path,
-                "LIBRARIADELFIN_FEED_URL": libd_path,
             }
             catalog, report, passed = mf.run(config, os.path.join(d, "catalog.json"), env=env)
             self.assertTrue(passed)
-            self.assertEqual(len(report["feeds"]["imported_ok"]), 3)
+            self.assertEqual(len(report["feeds"]["imported_ok"]), 2)
 
             by_source = {o["source_id"]: o for o in catalog["offers"]}
             aqua = by_source["aqualine"]
@@ -407,7 +405,6 @@ class MultiFeedTest(unittest.TestCase):
             self.assertEqual(aqua["images"], ["https://img.example.com/aqua.jpg"])
             self.assertEqual(aqua["description"], "Descriere Aqualine")
             self.assertEqual(by_source["answear"]["source_format"], "xml")
-            self.assertEqual(by_source["librariadelfin"]["source_format"], "xml")
 
 
 if __name__ == "__main__":

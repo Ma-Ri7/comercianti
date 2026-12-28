@@ -279,8 +279,7 @@ class ModelTest(unittest.TestCase):
     def test_merchant_normalization(self):
         cases = {
             "answear.ro ": ("answear.ro", "answear-ro"),
-            "aqualine.ro/": ("aqualine.ro", "aqualine-ro"),
-            "librariadelfin.ro": ("librariadelfin.ro", "librariadelfin-ro"),
+            "magazin.ro/": ("magazin.ro", "magazin-ro"),
             "Magazin Test": ("Magazin Test", "magazin-test"),
         }
         for raw, expected in cases.items():

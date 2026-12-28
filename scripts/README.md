@@ -53,8 +53,6 @@ Combina mai multe feeduri intr-un singur catalog si genereaza raportul global.
 
 ```bash
 export ANSWEAR_FEED_URL="<calea-privata-a-feedului>"
-export AQUALINE_FEED_URL="<calea-privata-a-feedului>"
-export LIBRARIADELFIN_FEED_URL="<calea-privata-a-feedului>"
 
 python3 scripts/multi_feed.py \
   --config scripts/feeds_config.json \

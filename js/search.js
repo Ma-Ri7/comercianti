@@ -5,8 +5,12 @@
 
   var INDEX_URL = "data/search-index.json";
   var PAGE_SIZE = 24;
+  var HOME_RESULTS_LIMIT = 6;
+  var HOME_RECOMMENDED_LIMIT = 10;
+  var HOME_RECOMMENDED_MIN = 8;
 
   var index = null;
+  var indexPromise = null;
   var state = {
     query: "",
     merchant: "",      // merchant_slug ("" = toate)
@@ -55,6 +59,18 @@
   var errorEl = $("error-state");
   var loadingEl = $("loading-state");
 
+  // Homepage (PROD-074B): cautare inline + produse recomandate.
+  var homeSearchForm = $("home-search-form");
+  var homeSearchInput = $("home-search-input");
+  var homeResultsSection = $("home-results-section");
+  var homeResultsEl = $("home-results");
+  var homeResultsCount = $("home-results-count");
+  var homeResultsEmpty = $("home-results-empty");
+  var homeResultsAll = $("home-results-all");
+  var homeRecommendedEl = $("home-recommended");
+  var homeRecommendedStatus = $("home-recommended-status");
+  var recommendedArmed = false;
+
   function normalize(s) {
     return (s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   }
@@ -69,6 +85,105 @@
   }
   function slugify(value) {
     return (value || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  }
+
+  /* O singura promisiune/cache pentru indexul de produse (folosita si de produse.html). */
+  function loadIndex() {
+    if (!indexPromise) {
+      indexPromise = fetch(INDEX_URL)
+        .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+        .then(function (data) {
+          index = Array.isArray(data) ? data : [];
+          index.forEach(function (o) {
+            o.title_norm = normalizeTitle(o.title);
+            o.merchant_slug = slugify(o.merchant);
+          });
+          return index;
+        })
+        .catch(function (err) {
+          indexPromise = null;
+          throw err;
+        });
+    }
+    return indexPromise;
+  }
+
+  /* Selectie determinista pentru homepage: intai cate un produs per comerciant,
+     apoi completare pana la minim 8 daca exista mai putini comercianti. */
+  function selectRecommended(all, limit) {
+    var chosen = [];
+    var usedIds = {};
+    var usedMerchants = {};
+
+    function take(o) {
+      if (!o || o.stale || usedIds[o.record_id]) return false;
+      usedIds[o.record_id] = true;
+      chosen.push(o);
+      return true;
+    }
+
+    all.forEach(function (o) {
+      if (chosen.length >= limit) return;
+      var merchant = o.merchant_slug || slugify(o.merchant || "");
+      if (usedMerchants[merchant]) return;
+      if (take(o)) usedMerchants[merchant] = true;
+    });
+
+    if (chosen.length < HOME_RECOMMENDED_MIN) {
+      all.forEach(function (o) {
+        if (chosen.length >= limit) return;
+        take(o);
+      });
+    }
+
+    return chosen;
+  }
+
+  function renderRecommended() {
+    if (!homeRecommendedEl || !index) return;
+    var picks = selectRecommended(index, HOME_RECOMMENDED_LIMIT);
+    homeRecommendedEl.textContent = "";
+    homeRecommendedEl.setAttribute("aria-busy", "false");
+    if (!picks.length) {
+      if (homeRecommendedStatus) homeRecommendedStatus.textContent = "Momentan nu sunt produse disponibile.";
+      return;
+    }
+    if (homeRecommendedStatus) homeRecommendedStatus.textContent = "";
+    picks.forEach(function (o) { homeRecommendedEl.appendChild(buildCard(o)); });
+  }
+
+  function loadRecommended() {
+    if (index) { renderRecommended(); return; }
+    if (homeRecommendedEl) homeRecommendedEl.setAttribute("aria-busy", "true");
+    if (homeRecommendedStatus) homeRecommendedStatus.textContent = "Se incarca produsele recomandate...";
+    loadIndex()
+      .then(function () { renderRecommended(); })
+      .catch(function () {
+        if (homeRecommendedEl) homeRecommendedEl.setAttribute("aria-busy", "false");
+        if (homeRecommendedStatus) homeRecommendedStatus.textContent = "Produsele recomandate nu sunt disponibile momentan.";
+      });
+  }
+
+  /* Indexul nu se descarca la incarcarea paginii: sectiunea recomandata este
+     activata la prima interactiune a utilizatorului (scroll/atingere/tastatura). */
+  function armRecommendedLoader() {
+    if (recommendedArmed) return;
+    recommendedArmed = true;
+    if (!homeRecommendedEl) return;
+    if (!("IntersectionObserver" in window)) {
+      loadRecommended();
+      return;
+    }
+    var observer = new IntersectionObserver(function (entries) {
+      for (var i = 0; i < entries.length; i++) {
+        if (entries[i].isIntersecting) {
+          observer.disconnect();
+          loadRecommended();
+          break;
+        }
+      }
+    }, { rootMargin: "120px" });
+    observer.observe(homeRecommendedEl);
   }
 
   function httpsUrl(url) {
@@ -272,8 +387,95 @@ function render() {
     });
   }
 
+  function resetHomeResults() {
+    if (!homeResultsSection) return;
+    homeResultsSection.hidden = true;
+    if (homeResultsEl) homeResultsEl.textContent = "";
+    if (homeResultsCount) homeResultsCount.textContent = "";
+    if (homeResultsEmpty) homeResultsEmpty.hidden = true;
+    if (homeResultsAll) homeResultsAll.href = "produse.html";
+  }
+
+  function renderHomeSearch(query) {
+    var tokens = tokenize(query);
+    var list = index.filter(function (o) { return matches(o, tokens); });
+    var total = list.length;
+    homeResultsSection.hidden = false;
+    homeResultsCount.textContent = total + (total === 1 ? " rezultat" : " rezultate");
+    homeResultsEl.textContent = "";
+    list.slice(0, HOME_RESULTS_LIMIT).forEach(function (o) {
+      homeResultsEl.appendChild(buildCard(o));
+    });
+    homeResultsEmpty.hidden = total !== 0;
+    if (homeResultsAll) {
+      homeResultsAll.href = "produse.html?q=" + encodeURIComponent(query);
+      homeResultsAll.hidden = false;
+    }
+  }
+
+  function runHomeSearch() {
+    var query = homeSearchInput.value.trim();
+    if (!query) { resetHomeResults(); return; }
+    if (!index) {
+      homeResultsSection.hidden = false;
+      homeResultsCount.textContent = "Se incarca produsele...";
+      homeResultsEl.textContent = "";
+      homeResultsEmpty.hidden = true;
+      if (homeResultsAll) homeResultsAll.href = "produse.html?q=" + encodeURIComponent(query);
+      loadIndex()
+        .then(function () {
+          renderHomeSearch(query);
+          if (homeRecommendedEl) renderRecommended();
+        })
+        .catch(function () {
+          homeResultsCount.textContent = "Indexul de produse nu a putut fi incarcat.";
+          homeResultsEmpty.hidden = true;
+          if (homeRecommendedEl) homeRecommendedEl.setAttribute("aria-busy", "false");
+          if (homeRecommendedStatus) homeRecommendedStatus.textContent = "Produsele recomandate nu sunt disponibile momentan.";
+        });
+      return;
+    }
+    renderHomeSearch(query);
+  }
+
+  function preloadHomeIndex() {
+    loadIndex()
+      .then(function () {
+        if (homeRecommendedEl) renderRecommended();
+        if (homeSearchInput && homeSearchInput.value.trim()) {
+          renderHomeSearch(homeSearchInput.value.trim());
+        }
+      })
+      .catch(function () {
+        if (homeRecommendedEl) homeRecommendedEl.setAttribute("aria-busy", "false");
+        if (homeRecommendedStatus) homeRecommendedStatus.textContent = "Produsele recomandate nu sunt disponibile momentan.";
+      });
+  }
+
+  function initHome() {
+    if (!homeSearchForm || !homeSearchInput || !homeResultsSection || !homeResultsEl) return;
+    var debouncedHomeSearch = debounce(function () {
+      if (!homeSearchInput.value.trim()) { resetHomeResults(); } else { runHomeSearch(); }
+    }, 250);
+
+    homeSearchInput.addEventListener("input", debouncedHomeSearch);
+    homeSearchInput.addEventListener("focus", preloadHomeIndex);
+    homeSearchForm.addEventListener("submit", function (event) {
+      event.preventDefault();
+      runHomeSearch();
+    });
+
+    ["scroll", "pointerdown", "keydown", "focusin"].forEach(function (evt) {
+      window.addEventListener(evt, armRecommendedLoader, { passive: true, once: true });
+    });
+  }
+
   function init() {
-    // Motorul ruleaza doar pe pagina produse.html (elementele exista acolo).
+    if (homeSearchForm && homeSearchInput && homeResultsSection && homeResultsEl) {
+      initHome();
+      return;
+    }
+    // Motorul de cautare complet ruleaza doar pe pagina produse.html.
     if (!searchInput || !merchantSelect || !sortSelect || !priceMinInput || !priceMaxInput ||
         !countEl || !resultsEl || !paginationEl || !emptyEl || !errorEl || !loadingEl) {
       return;
@@ -286,14 +488,8 @@ function render() {
     initControls();
     updatePriceControls();
     loadingEl.style.display = "block";
-    fetch(INDEX_URL)
-      .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
-      .then(function (data) {
-        index = Array.isArray(data) ? data : [];
-        index.forEach(function (o) {
-          o.title_norm = normalizeTitle(o.title);
-          o.merchant_slug = slugify(o.merchant);
-        });
+    loadIndex()
+      .then(function () {
         populateMerchants();
         loadingEl.style.display = "none";
         render();

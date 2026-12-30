@@ -16,6 +16,31 @@
     page: 1
   };
 
+  function getQueryParam(name) {
+    try {
+      var params = new URLSearchParams(window.location.search);
+      return params.get(name) || "";
+    } catch (e) {
+      return "";
+    }
+  }
+
+  /* Cautarea globala din navbar (index.html + paginile de categorii):
+     redirect catre pagina centralizata de rezultate, fara al doilea motor. */
+  window.globalSearch = function (event) {
+    if (event && typeof event.preventDefault === "function") {
+      event.preventDefault();
+    }
+    var input = document.getElementById("global-search-input");
+    var q = input ? input.value.trim() : "";
+    if (q) {
+      window.location.href = "produse.html?q=" + encodeURIComponent(q);
+    } else {
+      window.location.href = "produse.html";
+    }
+    return false;
+  };
+
   function $(id) { return document.getElementById(id); }
 
   var searchInput = $("search-input");
@@ -248,6 +273,16 @@ function render() {
   }
 
   function init() {
+    // Motorul ruleaza doar pe pagina produse.html (elementele exista acolo).
+    if (!searchInput || !merchantSelect || !sortSelect || !priceMinInput || !priceMaxInput ||
+        !countEl || !resultsEl || !paginationEl || !emptyEl || !errorEl || !loadingEl) {
+      return;
+    }
+    var initialQuery = getQueryParam("q");
+    if (initialQuery) {
+      searchInput.value = initialQuery;
+      state.query = initialQuery;
+    }
     initControls();
     updatePriceControls();
     loadingEl.style.display = "block";

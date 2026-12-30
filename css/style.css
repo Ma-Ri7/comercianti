@@ -621,3 +621,60 @@
 .footer .copyright a:hover {
     color: var(--primary);
 }
+
+
+/*** Global search (navbar) ***/
+.navbar-nav .nav-search-item {
+    display: flex;
+    align-items: center;
+    padding-left: 10px;
+}
+
+.nav-search-item form {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0;
+}
+
+.nav-search-item .form-control {
+    width: 130px;
+    min-width: 0;
+}
+
+.nav-search-btn {
+    background-color: var(--primary);
+    border-color: var(--primary);
+    color: #FFFFFF;
+    white-space: nowrap;
+}
+
+.nav-search-btn:hover,
+.nav-search-btn:focus {
+    background-color: #8a5b30;
+    border-color: #8a5b30;
+    color: #FFFFFF;
+}
+
+@media (min-width: 1200px) {
+    .nav-search-item .form-control {
+        width: 200px;
+    }
+}
+
+@media (max-width: 991.98px) {
+    .navbar-nav .nav-search-item {
+        display: block;
+        width: 100%;
+        padding: 10px 0 0;
+    }
+
+    .nav-search-item form {
+        width: 100%;
+    }
+
+    .nav-search-item .form-control {
+        flex: 1 1 auto;
+        width: auto;
+    }
+}

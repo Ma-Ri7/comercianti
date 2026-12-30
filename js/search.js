@@ -13,12 +13,15 @@
   var indexPromise = null;
   var state = {
     query: "",
-    merchant: "",      // merchant_slug ("" = toate)
+    merchants: [],     // lista de ID-uri URL; [] = toate magazinele
     sort: "relevance", // relevance | price_asc | price_desc
     priceMin: null,
     priceMax: null,
     page: 1
   };
+
+  // Mapare determinista comerciant (valoarea din index) <-> ID URL.
+  var merchantMap = { idToName: {}, nameToId: {}, allIds: [], allNames: [] };
 
   function getQueryParam(name) {
     try {
@@ -48,16 +51,22 @@
   function $(id) { return document.getElementById(id); }
 
   var searchInput = $("search-input");
-  var merchantSelect = $("merchant-filter");
+  var merchantFilterEl = $("merchant-filter");
   var sortSelect = $("sort-select");
   var priceMinInput = $("price-min");
   var priceMaxInput = $("price-max");
+  var priceErrorEl = $("price-error");
   var countEl = $("results-count");
   var resultsEl = $("results");
   var paginationEl = $("pagination");
   var emptyEl = $("empty-state");
   var errorEl = $("error-state");
   var loadingEl = $("loading-state");
+  var activeFiltersEl = $("active-filters");
+  var resetFiltersBtn = $("reset-filters");
+  var filtersToggle = $("filters-toggle");
+  var filtersPanel = $("filters-panel");
+  var filtersActiveCount = $("filters-active-count");
 
   // Homepage (PROD-074B): cautare inline + produse recomandate.
   var homeSearchForm = $("home-search-form");
@@ -87,6 +96,121 @@
     return (value || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
   }
 
+  /* Mapare stabila comerciant (valoarea din index) <-> ID URL.
+     Rezolva coliziunile de slug determinist (sufix -2, -3, ...). */
+  function buildMerchantMap() {
+    var names = {};
+    index.forEach(function (o) {
+      if (o && typeof o.merchant === "string" && o.merchant) names[o.merchant] = true;
+    });
+    var allNames = Object.keys(names).sort();
+    var used = {};
+    var idToName = {};
+    var nameToId = {};
+    allNames.forEach(function (name) {
+      var base = slugify(name) || "merchant";
+      var id = base;
+      var suffix = 2;
+      while (used[id]) { id = base + "-" + suffix; suffix += 1; }
+      used[id] = true;
+      idToName[id] = name;
+      nameToId[name] = id;
+    });
+    return {
+      idToName: idToName,
+      nameToId: nameToId,
+      allIds: allNames.map(function (name) { return nameToId[name]; }),
+      allNames: allNames
+    };
+  }
+
+  /* Parsare valoare de pret: accepta punct si virgula zecimala, respinge
+     negativele, textul, NaN si Infinity. Gol = null (fara filtru). */
+  function parsePriceValue(raw) {
+    if (raw === null || raw === undefined) return { ok: true, value: null };
+    var s = String(raw).trim();
+    if (s === "") return { ok: true, value: null };
+    s = s.replace(/\s+/g, "").replace(",", ".");
+    if (!/^(\d+(\.\d+)?|\.\d+)$/.test(s)) return { ok: false, value: null };
+    var n = Number(s);
+    if (!isFinite(n) || n < 0) return { ok: false, value: null };
+    return { ok: true, value: n };
+  }
+
+  function sanitizeMerchantIds(raw) {
+    var known = merchantMap.allIds;
+    var out = [];
+    var seen = {};
+    if (raw) {
+      String(raw).split(",").forEach(function (part) {
+        var id = part.trim();
+        if (id && known.indexOf(id) !== -1 && !seen[id]) {
+          seen[id] = true;
+          out.push(id);
+        }
+      });
+    }
+    if (known.length && out.length === known.length) return []; // toti = implicit
+    return out;
+  }
+
+  function readStateFromUrl() {
+    var params = new URLSearchParams(window.location.search);
+    var q = (params.get("q") || "").trim();
+    var merchants = sanitizeMerchantIds(params.get("merchant"));
+    var minRes = parsePriceValue(params.get("min"));
+    var maxRes = parsePriceValue(params.get("max"));
+    var min = minRes.ok ? minRes.value : null;
+    var max = maxRes.ok ? maxRes.value : null;
+    if (min !== null && max !== null && min > max) { min = null; max = null; }
+    var sort = params.get("sort");
+    if (sort !== "price_asc" && sort !== "price_desc") sort = "relevance";
+    var page = parseInt(params.get("page"), 10);
+    if (!isFinite(page) || page < 1) page = 1;
+    return {
+      query: q,
+      merchants: merchants,
+      sort: sort,
+      priceMin: min,
+      priceMax: max,
+      page: page
+    };
+  }
+
+  function buildUrl() {
+    var parts = [];
+    function add(key, value) {
+      parts.push(key + "=" + encodeURIComponent(String(value)).replace(/%2C/gi, ","));
+    }
+    var q = (state.query || "").trim();
+    if (q) add("q", q);
+    if (state.merchants.length) add("merchant", state.merchants.slice().sort().join(","));
+    if (state.priceMin !== null) add("min", state.priceMin);
+    if (state.priceMax !== null) add("max", state.priceMax);
+    if (state.sort === "price_asc" || state.sort === "price_desc") add("sort", state.sort);
+    if (state.page > 1) add("page", state.page);
+    var qs = parts.join("&");
+    return window.location.pathname + (qs ? "?" + qs : "") + (window.location.hash || "");
+  }
+
+  function syncUrl(mode) {
+    if (!window.history || typeof window.history.pushState !== "function") return;
+    var url = buildUrl();
+    var current = window.location.pathname + window.location.search + window.location.hash;
+    if (url === current) return;
+    if (mode === "push") window.history.pushState(null, "", url);
+    else window.history.replaceState(null, "", url);
+  }
+
+  function applyState(next) {
+    state.query = next.query || "";
+    state.merchants = Array.isArray(next.merchants) ? next.merchants.slice() : [];
+    state.sort = next.sort || "relevance";
+    state.priceMin = next.priceMin === undefined ? null : next.priceMin;
+    state.priceMax = next.priceMax === undefined ? null : next.priceMax;
+    state.page = next.page || 1;
+  }
+
   /* O singura promisiune/cache pentru indexul de produse (folosita si de produse.html). */
   function loadIndex() {
     if (!indexPromise) {
@@ -96,7 +220,6 @@
           index = Array.isArray(data) ? data : [];
           index.forEach(function (o) {
             o.title_norm = normalizeTitle(o.title);
-            o.merchant_slug = slugify(o.merchant);
           });
           return index;
         })
@@ -124,7 +247,7 @@
 
     all.forEach(function (o) {
       if (chosen.length >= limit) return;
-      var merchant = o.merchant_slug || slugify(o.merchant || "");
+      var merchant = o.merchant || "";
       if (usedMerchants[merchant]) return;
       if (take(o)) usedMerchants[merchant] = true;
     });
@@ -208,9 +331,17 @@
   function filteredList() {
     if (!index) return [];
     var tokens = tokenize(state.query);
+    var selectedNames = null;
+    if (state.merchants.length) {
+      selectedNames = {};
+      state.merchants.forEach(function (id) {
+        var name = merchantMap.idToName[id];
+        if (name) selectedNames[name] = true;
+      });
+    }
     return index.filter(function (o) {
       if (!matches(o, tokens)) return false;
-      if (state.merchant && o.merchant_slug !== state.merchant) return false;
+      if (selectedNames && !selectedNames[o.merchant]) return false;
       if (state.priceMin !== null && o.price_num < state.priceMin) return false;
       if (state.priceMax !== null && o.price_num > state.priceMax) return false;
       return true;
@@ -219,7 +350,7 @@
 
   function sortedList(list) {
     var a = list.slice();
-    if (state.merchant && (state.sort === "price_asc" || state.sort === "price_desc")) {
+    if (state.sort === "price_asc" || state.sort === "price_desc") {
       var asc = state.sort === "price_asc";
       a.sort(function (x, y) { return asc ? x.price_num - y.price_num : y.price_num - x.price_num; });
     }
@@ -284,7 +415,7 @@
     return card;
   }
 
-function render() {
+  function render() {
     var list = sortedList(filteredList());
     var total = list.length;
     countEl.textContent = total + (total === 1 ? " rezultat" : " rezultate");
@@ -295,11 +426,18 @@ function render() {
     var pageItems = list.slice(start, start + PAGE_SIZE);
 
     resultsEl.textContent = "";
+    if (total === 0) {
+      emptyEl.textContent = "Nu am găsit produse pentru filtrele selectate. Modifică sau resetează filtrele.";
+    }
     emptyEl.style.display = (total === 0) ? "block" : "none";
     if (total > 0) {
-      pageItems.forEach(function (o) { resultsEl.appendChild(buildCard(o)); });
+      var frag = document.createDocumentFragment();
+      pageItems.forEach(function (o) { frag.appendChild(buildCard(o)); });
+      resultsEl.appendChild(frag);
     }
     renderPagination(pages);
+    renderActiveFilters();
+    updateResetButton();
   }
 
   function renderPagination(pages) {
@@ -310,7 +448,13 @@ function render() {
     prev.type = "button";
     prev.textContent = "‹ Înapoi";
     prev.disabled = state.page <= 1;
-    prev.addEventListener("click", function () { if (state.page > 1) { state.page -= 1; render(); } });
+    prev.addEventListener("click", function () {
+      if (state.page > 1) {
+        state.page -= 1;
+        render();
+        syncUrl("push");
+      }
+    });
 
     var label = document.createElement("span");
     label.className = "page-label";
@@ -320,27 +464,69 @@ function render() {
     next.type = "button";
     next.textContent = "Înainte ›";
     next.disabled = state.page >= pages;
-    next.addEventListener("click", function () { if (state.page < pages) { state.page += 1; render(); } });
+    next.addEventListener("click", function () {
+      if (state.page < pages) {
+        state.page += 1;
+        render();
+        syncUrl("push");
+      }
+    });
 
     paginationEl.appendChild(prev);
     paginationEl.appendChild(label);
     paginationEl.appendChild(next);
   }
 
-  function updatePriceControls() {
-    var single = !!state.merchant;
-    priceMinInput.disabled = !single;
-    priceMaxInput.disabled = !single;
-    var opts = sortSelect.options;
-    for (var i = 0; i < opts.length; i++) {
-      if (opts[i].value === "price_asc" || opts[i].value === "price_desc") {
-        opts[i].disabled = !single;
-      }
+  function showPriceError(message, minInvalid, maxInvalid) {
+    if (priceErrorEl) {
+      priceErrorEl.textContent = message;
+      priceErrorEl.hidden = false;
     }
-    if (!single && (state.sort === "price_asc" || state.sort === "price_desc")) {
-      state.sort = "relevance";
-      sortSelect.value = "relevance";
+    if (priceMinInput) {
+      if (minInvalid) priceMinInput.setAttribute("aria-invalid", "true");
+      else priceMinInput.removeAttribute("aria-invalid");
     }
+    if (priceMaxInput) {
+      if (maxInvalid) priceMaxInput.setAttribute("aria-invalid", "true");
+      else priceMaxInput.removeAttribute("aria-invalid");
+    }
+  }
+
+  function clearPriceError() {
+    if (priceErrorEl) {
+      priceErrorEl.textContent = "";
+      priceErrorEl.hidden = true;
+    }
+    if (priceMinInput) priceMinInput.removeAttribute("aria-invalid");
+    if (priceMaxInput) priceMaxInput.removeAttribute("aria-invalid");
+  }
+
+  function readPriceInputs() {
+    var minRes = parsePriceValue(priceMinInput.value);
+    var maxRes = parsePriceValue(priceMaxInput.value);
+    if (!minRes.ok || !maxRes.ok) {
+      showPriceError("Introduceți valori numerice pozitive pentru preț (ex. 100 sau 199,99).", !minRes.ok, !maxRes.ok);
+      return { valid: false };
+    }
+    if (minRes.value !== null && maxRes.value !== null && minRes.value > maxRes.value) {
+      showPriceError("Prețul minim nu poate fi mai mare decât prețul maxim.", true, true);
+      return { valid: false };
+    }
+    clearPriceError();
+    return { valid: true, priceMin: minRes.value, priceMax: maxRes.value };
+  }
+
+  function applyPriceInputs(mode) {
+    var res = readPriceInputs();
+    if (!res.valid) return false;
+    if (state.priceMin !== res.priceMin || state.priceMax !== res.priceMax) {
+      state.priceMin = res.priceMin;
+      state.priceMax = res.priceMax;
+      state.page = 1;
+    }
+    render();
+    syncUrl(mode);
+    return true;
   }
 
   function debounce(fn, ms) {
@@ -348,43 +534,210 @@ function render() {
     return function () { clearTimeout(t); t = setTimeout(fn, ms); };
   }
 
-  function readPriceMin() {
-    var v = priceMinInput.value.trim();
-    var n = (v === "") ? null : Number(v);
-    state.priceMin = (n !== null && isNaN(n)) ? null : n;
+  function syncMerchantControls() {
+    if (!merchantFilterEl) return;
+    var allInput = document.getElementById("merchant-all");
+    if (allInput) allInput.checked = state.merchants.length === 0;
+    var boxes = merchantFilterEl.querySelectorAll("input[data-merchant-id]");
+    for (var i = 0; i < boxes.length; i++) {
+      var id = boxes[i].getAttribute("data-merchant-id");
+      boxes[i].checked = state.merchants.indexOf(id) !== -1;
+    }
   }
-  function readPriceMax() {
-    var v = priceMaxInput.value.trim();
-    var n = (v === "") ? null : Number(v);
-    state.priceMax = (n !== null && isNaN(n)) ? null : n;
-  }
 
-  function initControls() {
-    searchInput.addEventListener("input", debounce(function () {
-      state.query = searchInput.value; state.page = 1; render();
-    }, 250));
-
-    merchantSelect.addEventListener("change", function () {
-      state.merchant = merchantSelect.value; state.page = 1; updatePriceControls(); render();
-    });
-
-    sortSelect.addEventListener("change", function () {
-      state.sort = sortSelect.value; state.page = 1; render();
-    });
-
-    priceMinInput.addEventListener("input", debounce(function () { readPriceMin(); state.page = 1; render(); }, 400));
-    priceMaxInput.addEventListener("input", debounce(function () { readPriceMax(); state.page = 1; render(); }, 400));
+  function syncControlsFromState() {
+    if (searchInput) searchInput.value = state.query;
+    if (merchantFilterEl) syncMerchantControls();
+    if (priceMinInput) priceMinInput.value = state.priceMin === null ? "" : String(state.priceMin);
+    if (priceMaxInput) priceMaxInput.value = state.priceMax === null ? "" : String(state.priceMax);
+    if (sortSelect) sortSelect.value = state.sort;
+    clearPriceError();
   }
 
   function populateMerchants() {
-    var map = {};
-    index.forEach(function (o) { map[o.merchant_slug] = o.merchant; });
-    Object.keys(map).sort().forEach(function (slug) {
-      var opt = document.createElement("option");
-      opt.value = slug;
-      opt.textContent = map[slug] || slug;
-      merchantSelect.appendChild(opt);
+    if (!merchantFilterEl) return;
+    merchantFilterEl.textContent = "";
+
+    var allLabel = document.createElement("label");
+    allLabel.className = "merchant-option merchant-option-all";
+    var allInput = document.createElement("input");
+    allInput.type = "checkbox";
+    allInput.id = "merchant-all";
+    allInput.value = "";
+    var allText = document.createElement("span");
+    allText.textContent = "Toate magazinele";
+    allLabel.appendChild(allInput);
+    allLabel.appendChild(allText);
+    merchantFilterEl.appendChild(allLabel);
+
+    merchantMap.allIds.forEach(function (id) {
+      var label = document.createElement("label");
+      label.className = "merchant-option";
+      var cb = document.createElement("input");
+      cb.type = "checkbox";
+      cb.name = "merchant";
+      cb.value = id;
+      cb.setAttribute("data-merchant-id", id);
+      var span = document.createElement("span");
+      span.textContent = merchantMap.idToName[id] || id;
+      label.appendChild(cb);
+      label.appendChild(span);
+      merchantFilterEl.appendChild(label);
     });
+
+    merchantFilterEl.addEventListener("change", function (event) {
+      var target = event.target;
+      if (!target || target.type !== "checkbox") return;
+      if (target.id === "merchant-all") {
+        state.merchants = [];
+      } else {
+        var id = target.getAttribute("data-merchant-id");
+        var list = state.merchants.slice();
+        if (target.checked) {
+          if (id && list.indexOf(id) === -1) list.push(id);
+        } else {
+          list = list.filter(function (x) { return x !== id; });
+        }
+        if (merchantMap.allIds.length && list.length === merchantMap.allIds.length) list = [];
+        state.merchants = list;
+      }
+      state.page = 1;
+      syncMerchantControls();
+      render();
+      syncUrl("push");
+    });
+  }
+
+  function filtersAreActive() {
+    return !!(state.query.trim() || state.merchants.length || state.priceMin !== null ||
+      state.priceMax !== null || state.sort !== "relevance" || state.page > 1);
+  }
+
+  function updateResetButton() {
+    if (resetFiltersBtn) resetFiltersBtn.disabled = !filtersAreActive();
+  }
+
+  function makeFilterChip(label, kind, value) {
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "filter-chip";
+    btn.setAttribute("data-filter-kind", kind);
+    if (value !== undefined && value !== null) btn.setAttribute("data-filter-value", value);
+    var text = document.createElement("span");
+    text.textContent = label;
+    var x = document.createElement("span");
+    x.className = "filter-chip-x";
+    x.setAttribute("aria-hidden", "true");
+    x.textContent = "×";
+    btn.appendChild(text);
+    btn.appendChild(x);
+    btn.setAttribute("aria-label", "Elimină filtrul: " + label);
+    btn.addEventListener("click", function () { removeFilter(kind, value); });
+    return btn;
+  }
+
+  function renderActiveFilters() {
+    if (!activeFiltersEl) return;
+    activeFiltersEl.textContent = "";
+    var count = 0;
+
+    if (state.query.trim()) {
+      activeFiltersEl.appendChild(makeFilterChip("Căutare: " + state.query.trim(), "query", ""));
+      count += 1;
+    }
+    state.merchants.forEach(function (id) {
+      var name = merchantMap.idToName[id] || id;
+      activeFiltersEl.appendChild(makeFilterChip("Magazin: " + name, "merchant", id));
+      count += 1;
+    });
+    if (state.priceMin !== null) {
+      activeFiltersEl.appendChild(makeFilterChip("Preț min: " + state.priceMin, "min", ""));
+      count += 1;
+    }
+    if (state.priceMax !== null) {
+      activeFiltersEl.appendChild(makeFilterChip("Preț max: " + state.priceMax, "max", ""));
+      count += 1;
+    }
+    if (state.sort === "price_asc" || state.sort === "price_desc") {
+      var sortLabel = state.sort === "price_asc" ? "Preț crescător" : "Preț descrescător";
+      activeFiltersEl.appendChild(makeFilterChip("Sortare: " + sortLabel, "sort", state.sort));
+      count += 1;
+    }
+
+    activeFiltersEl.hidden = count === 0;
+    if (filtersActiveCount) {
+      filtersActiveCount.textContent = count ? "(" + count + ")" : "";
+      filtersActiveCount.hidden = count === 0;
+    }
+  }
+
+  function removeFilter(kind, value) {
+    if (kind === "query") state.query = "";
+    else if (kind === "merchant") state.merchants = state.merchants.filter(function (id) { return id !== value; });
+    else if (kind === "min") state.priceMin = null;
+    else if (kind === "max") state.priceMax = null;
+    else if (kind === "sort") state.sort = "relevance";
+    state.page = 1;
+    syncControlsFromState();
+    render();
+    syncUrl("push");
+  }
+
+  function resetFilters() {
+    state.query = "";
+    state.merchants = [];
+    state.sort = "relevance";
+    state.priceMin = null;
+    state.priceMax = null;
+    state.page = 1;
+    syncControlsFromState();
+    render();
+    syncUrl("push");
+  }
+
+  function onPopState() {
+    if (!index) return;
+    applyState(readStateFromUrl());
+    syncControlsFromState();
+    render();
+    syncUrl("replace");
+  }
+
+  function applyQueryFromInput(mode) {
+    state.query = searchInput.value;
+    state.page = 1;
+    render();
+    syncUrl(mode);
+  }
+
+  function initControls() {
+    var debouncedQuery = debounce(function () { applyQueryFromInput("push"); }, 250);
+    searchInput.addEventListener("input", debouncedQuery);
+
+    sortSelect.addEventListener("change", function () {
+      state.sort = sortSelect.value;
+      state.page = 1;
+      render();
+      syncUrl("push");
+    });
+
+    var debouncedPrice = debounce(function () { applyPriceInputs("push"); }, 400);
+    priceMinInput.addEventListener("input", debouncedPrice);
+    priceMaxInput.addEventListener("input", debouncedPrice);
+    priceMinInput.addEventListener("change", function () { applyPriceInputs("push"); });
+    priceMaxInput.addEventListener("change", function () { applyPriceInputs("push"); });
+    priceMinInput.addEventListener("blur", function () { applyPriceInputs("push"); });
+    priceMaxInput.addEventListener("blur", function () { applyPriceInputs("push"); });
+
+    if (resetFiltersBtn) {
+      resetFiltersBtn.addEventListener("click", resetFilters);
+    }
+    if (filtersToggle && filtersPanel) {
+      filtersToggle.addEventListener("click", function () {
+        var open = filtersPanel.classList.toggle("is-open");
+        filtersToggle.setAttribute("aria-expanded", open ? "true" : "false");
+      });
+    }
   }
 
   function resetHomeResults() {
@@ -476,23 +829,24 @@ function render() {
       return;
     }
     // Motorul de cautare complet ruleaza doar pe pagina produse.html.
-    if (!searchInput || !merchantSelect || !sortSelect || !priceMinInput || !priceMaxInput ||
+    if (!searchInput || !merchantFilterEl || !sortSelect || !priceMinInput || !priceMaxInput ||
         !countEl || !resultsEl || !paginationEl || !emptyEl || !errorEl || !loadingEl) {
       return;
     }
     var initialQuery = getQueryParam("q");
-    if (initialQuery) {
-      searchInput.value = initialQuery;
-      state.query = initialQuery;
-    }
+    if (initialQuery) searchInput.value = initialQuery;
     initControls();
-    updatePriceControls();
+    window.addEventListener("popstate", onPopState);
     loadingEl.style.display = "block";
     loadIndex()
       .then(function () {
+        merchantMap = buildMerchantMap();
         populateMerchants();
+        applyState(readStateFromUrl());
+        syncControlsFromState();
         loadingEl.style.display = "none";
         render();
+        syncUrl("replace");
       })
       .catch(function (e) {
         loadingEl.style.display = "none";

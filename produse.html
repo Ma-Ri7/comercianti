@@ -34,22 +34,24 @@
                 <input type="search" id="search-input" placeholder="Caută un produs…" autocomplete="off" aria-label="Caută produse">
             </div>
 
-            <div class="filters">
-                <div class="filter-group">
-                    <label for="merchant-filter">Magazin</label>
-                    <select id="merchant-filter">
-                        <option value="">Toate magazinele</option>
-                    </select>
-                </div>
+            <button type="button" id="filters-toggle" class="filters-toggle" aria-expanded="false" aria-controls="filters-panel">
+                Filtre <span id="filters-active-count" class="filters-active-count" hidden></span>
+            </button>
+
+            <div id="filters-panel" class="filters">
+                <fieldset class="filter-group merchant-filter-group">
+                    <legend>Magazin</legend>
+                    <div id="merchant-filter" class="merchant-options" role="group" aria-label="Filtrează după magazin"></div>
+                </fieldset>
 
                 <div class="filter-group">
                     <label for="price-min">Preț minim</label>
-                    <input type="number" id="price-min" min="0" step="0.01" placeholder="min" disabled>
+                    <input type="text" inputmode="decimal" id="price-min" placeholder="min" autocomplete="off" aria-describedby="price-note price-error">
                 </div>
 
                 <div class="filter-group">
                     <label for="price-max">Preț maxim</label>
-                    <input type="number" id="price-max" min="0" step="0.01" placeholder="max" disabled>
+                    <input type="text" inputmode="decimal" id="price-max" placeholder="max" autocomplete="off" aria-describedby="price-note price-error">
                 </div>
 
                 <div class="filter-group">
@@ -60,20 +62,25 @@
                         <option value="price_desc">Preț descrescător</option>
                     </select>
                 </div>
+
+                <p id="price-error" class="filter-error" role="alert" hidden></p>
             </div>
 
-            <p class="note">
-                Prețurile sunt afișate fără simbol monetar: moneda nu este confirmată de feeduri.
-                Sortarea și filtrarea după preț sunt disponibile doar după selectarea unui singur magazin.
+            <p id="price-note" class="note">
+                Prețurile sunt afișate fără simbol monetar: moneda nu este confirmată de feeduri. Compararea prețurilor între magazine presupune că toate feedurile folosesc aceeași monedă.
             </p>
+
+            <div id="active-filters" class="active-filters" aria-live="polite" hidden></div>
+
+            <button type="button" id="reset-filters" class="reset-filters" disabled>Resetează filtrele</button>
         </div>
 
-        <div id="results-count" class="results-count"></div>
+        <div id="results-count" class="results-count" aria-live="polite"></div>
 
         <!-- Stari -->
         <div id="loading-state" class="state-box" aria-live="polite">Se încarcă produsele…</div>
         <div id="error-state" class="state-box state-error" style="display:none" aria-live="polite"></div>
-        <div id="empty-state" class="state-box" style="display:none">Niciun rezultat pentru căutarea curentă.</div>
+        <div id="empty-state" class="state-box" style="display:none" aria-live="polite">Nu am găsit produse pentru filtrele selectate. Modifică sau resetează filtrele.</div>
 
         <!-- Rezultate -->
         <div id="results" class="results-grid"></div>
